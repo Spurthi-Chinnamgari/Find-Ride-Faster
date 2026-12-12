@@ -1,0 +1,23 @@
+{
+  "name": "find-ride-faster",
+  "version": "1.0.0",
+  "description": "H3-based nearest driver search application",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
+    "dev:server": "nodemon server/src/index.js",
+    "dev:client": "npm run dev --prefix client"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "csv-parser": "^3.2.1",
+    "express": "^5.1.0",
+    "h3-js": "^4.3.0"
+  },
+  "devDependencies": {
+    "concurrently": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^16.0.0",
+    "nodemon": "^3.0.0"
+  }
+}
