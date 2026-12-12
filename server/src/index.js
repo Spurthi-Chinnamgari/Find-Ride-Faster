@@ -4,7 +4,7 @@ import {
 } from "./services/spatialIndexService.js";
 import { compareResolutions } from "./services/resolutionExperiment.js";
 import { bruteForceSearch } from "./algorithms/bruteForce.js";
-import { benchmarkBruteForce } from "./services/benchmarkService.js";
+import { benchmarkComparison } from "./services/benchmarkService.js";
 import { h3Search } from "./algorithms/h3Search.js";
 import express from "express";
 import cors from "cors";
@@ -169,6 +169,80 @@ app.get("/api/benchmark/brute-force", (req, res) => {
 
   res.json(result);
 });
+
+
+app.get("/api/benchmark/compare", (req, res) => {
+  const latitude = Number(req.query.lat);
+  const longitude = Number(req.query.lng);
+  const k = Number(req.query.k);
+
+  if (
+    !Number.isFinite(latitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    !Number.isFinite(longitude) ||
+    longitude < -180 ||
+    longitude > 180 ||
+    !Number.isInteger(k) ||
+    k < 1 ||
+    k > 100
+  ) {
+    return res.status(400).json({
+      error: "Invalid latitude, longitude, or K value.",
+    });
+  }
+
+  const pickup = {
+    latitude,
+    longitude,
+  };
+
+  const benchmarkResults = benchmarkComparison(
+  drivers,
+  spatialIndex,
+  cellMetadata,
+  pickup,
+  k,
+  10
+);
+
+const bruteResult = benchmarkResults.bruteForce;
+const h3Result = benchmarkResults.h3;
+
+  const speedup =
+    h3Result.medianExecutionTimeMs > 0
+      ? bruteResult.medianExecutionTimeMs /
+        h3Result.medianExecutionTimeMs
+      : null;
+
+  const calculationReduction =
+    bruteResult.distanceCalculations > 0
+      ? (
+          (1 -
+            h3Result.distanceCalculations /
+              bruteResult.distanceCalculations) *
+          100
+        )
+      : 0;
+
+  res.json({
+    pickup,
+    requestedK: k,
+    maxRadiusKm: 25,
+
+    comparison: {
+      bruteForce: bruteResult,
+      h3: h3Result,
+    },
+
+    performance: {
+      speedup: speedup === null ? null : Number(speedup.toFixed(2)),
+      distanceCalculationReductionPercent:
+        Number(calculationReduction.toFixed(2)),
+    },
+  });
+});
+
 
 async function startServer() {
   try {
