@@ -1,13 +1,18 @@
-import { buildSpatialIndex } from "./services/spatialIndexService.js";
+import {
+  buildSpatialIndex,
+  buildCellMetadata,
+} from "./services/spatialIndexService.js";
 import { compareResolutions } from "./services/resolutionExperiment.js";
 import { bruteForceSearch } from "./algorithms/bruteForce.js";
 import { benchmarkBruteForce } from "./services/benchmarkService.js";
+import { h3Search } from "./algorithms/h3Search.js";
 import express from "express";
 import cors from "cors";
 
 import { loadDrivers } from "./services/driverService.js";
 import { addH3Indexes } from "./services/h3Service.js";
 
+let cellMetadata = new Map();
 const app = express();
 const PORT = 5000;
 
@@ -90,6 +95,49 @@ app.get("/api/search/brute-force", (req, res) => {
   });
 });
 
+
+app.get("/api/search/h3", (req, res) => {
+  const latitude = Number(req.query.lat);
+  const longitude = Number(req.query.lng);
+  const k = Number(req.query.k);
+
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180 ||
+    !Number.isInteger(k) ||
+    k < 1 ||
+    k > 100
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Provide valid lat, lng and k parameters.",
+    });
+  }
+
+  const searchResult = h3Search(
+  spatialIndex,
+  cellMetadata,
+  { latitude, longitude },
+  k,
+  25
+);
+
+  res.json({
+    algorithm: "H3",
+    pickup: { latitude, longitude },
+    requestedK: k,
+    maxRadiusKm: 25,
+    resultsFound: searchResult.results.length,
+    metrics: searchResult.metrics,
+    results: searchResult.results,
+  });
+});
+
+
 app.get("/api/benchmark/brute-force", (req, res) => {
   const latitude = Number(req.query.lat);
   const longitude = Number(req.query.lng);
@@ -128,6 +176,7 @@ async function startServer() {
 
     drivers = addH3Indexes(rawDrivers);
     spatialIndex = buildSpatialIndex(drivers);
+    cellMetadata = buildCellMetadata(spatialIndex);
 
     console.log("Total H3 cells:", spatialIndex.size);
     console.log(`Loaded ${drivers.length} drivers`);
