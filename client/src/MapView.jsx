@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
-
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
 import {
   MapContainer,
   TileLayer,
@@ -183,7 +184,7 @@ function MapView() {
 
     try {
       const response = await fetch(
-        `http://localhost:5000/api/benchmark/compare?${params.toString()}`
+        `${API_BASE_URL}/api/benchmark/compare?${params.toString()}`
       );
 
       const data = await response.json();
@@ -246,7 +247,7 @@ function MapView() {
       });
 
       const response = await fetch(
-        `http://localhost:5000/api/search/h3?${params.toString()}`
+        `${API_BASE_URL}/api/benchmark/compare?${params.toString()}`
       );
 
       const data = await response.json();
