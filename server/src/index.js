@@ -14,7 +14,7 @@ import { addH3Indexes } from "./services/h3Service.js";
 
 let cellMetadata = new Map();
 const app = express();
-const PORT = 5000;
+const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());

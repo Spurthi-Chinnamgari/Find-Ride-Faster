@@ -1,3 +1,4 @@
+
 {
   "name": "find-ride-faster",
   "version": "1.0.0",
@@ -7,6 +8,7 @@
     "dev": "concurrently \"npm run dev:server\" \"npm run dev:client\"",
     "dev:server": "nodemon server/src/index.js",
     "dev:client": "npm run dev --prefix client",
+    "start": "node server/src/index.js",
     "test": "node --test"
   },
   "dependencies": {
