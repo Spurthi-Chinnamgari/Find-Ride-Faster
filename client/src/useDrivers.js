@@ -9,7 +9,7 @@ function useDrivers() {
   useEffect(() => {
     async function fetchDrivers() {
       try {
-        const response = await fetch("http://localhost:5000/api/drivers");
+        const response = await fetch(`${API_BASE_URL}/api/drivers`);
 
         if (!response.ok) {
           throw new Error("Failed to fetch driver data");
