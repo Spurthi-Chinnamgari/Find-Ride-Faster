@@ -247,8 +247,8 @@ function MapView() {
       });
 
       const response = await fetch(
-        `${API_BASE_URL}/api/benchmark/compare?${params.toString()}`
-      );
+  `${API_BASE_URL}/api/search/h3?${params.toString()}`
+);
 
       const data = await response.json();
 
