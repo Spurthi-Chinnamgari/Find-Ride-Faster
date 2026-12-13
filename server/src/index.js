@@ -29,9 +29,17 @@ app.get("/api/health", (req, res) => {
 });
 
 app.get("/api/drivers", (req, res) => {
+  const publicDrivers = drivers.map(
+    ({ driver_id, latitude, longitude }) => ({
+      driver_id,
+      latitude,
+      longitude,
+    })
+  );
+
   res.json({
-    totalDrivers: drivers.length,
-    drivers: drivers,
+    totalDrivers: publicDrivers.length,
+    drivers: publicDrivers,
   });
 });
 
