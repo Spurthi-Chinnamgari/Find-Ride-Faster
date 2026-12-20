@@ -14,10 +14,23 @@ import {
 
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
 
 import useDrivers from "./useDrivers";
 
 // Keep the map correctly sized when its container changes.
+
+// Explicit pickup marker icon for production builds.
+const blueMarkerIcon = new L.Icon({
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
 function MapResizer() {
   const map = useMap();
 
@@ -247,8 +260,8 @@ function MapView() {
       });
 
       const response = await fetch(
-  `${API_BASE_URL}/api/search/h3?${params.toString()}`
-);
+        `${API_BASE_URL}/api/search/h3?${params.toString()}`
+      );
 
       const data = await response.json();
 
@@ -367,6 +380,7 @@ function MapView() {
           {pickup && (
             <Marker
               position={[pickup.latitude, pickup.longitude]}
+              icon={blueMarkerIcon}
             >
               <Popup>
                 <strong>Pickup location</strong>
@@ -585,11 +599,10 @@ function MapView() {
               <button
                 type="button"
                 key={driver.driver_id}
-                className={`driver-list-item ${
-                  focusedDriver?.driver_id === driver.driver_id
-                    ? "selected"
-                    : ""
-                }`}
+                className={`driver-list-item ${focusedDriver?.driver_id === driver.driver_id
+                  ? "selected"
+                  : ""
+                  }`}
                 onClick={() => focusDriver(driver)}
               >
                 <span className="driver-rank">
