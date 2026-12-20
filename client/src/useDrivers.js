@@ -1,6 +1,9 @@
 
 import { useEffect, useState } from "react";
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://localhost:5000";
+
 function useDrivers() {
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -9,16 +12,27 @@ function useDrivers() {
   useEffect(() => {
     async function fetchDrivers() {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/drivers`);
+        setLoading(true);
+        setError(null);
+
+        const response = await fetch(
+          `${API_BASE_URL}/api/drivers`
+        );
 
         if (!response.ok) {
-          throw new Error("Failed to fetch driver data");
+          throw new Error(
+            `Failed to load drivers: HTTP ${response.status}`
+          );
         }
 
         const data = await response.json();
-        setDrivers(data.drivers);
+
+        // Your API returns { totalDrivers, drivers }.
+        setDrivers(data.drivers || []);
+
       } catch (err) {
-        setError(err.message);
+        console.error("Driver API error:", err);
+        setError(err.message || "Could not load driver data.");
       } finally {
         setLoading(false);
       }
