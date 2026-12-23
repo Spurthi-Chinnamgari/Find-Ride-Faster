@@ -1,7 +1,16 @@
+import "dotenv/config";
 import {
   buildSpatialIndex,
   buildCellMetadata,
 } from "./services/spatialIndexService.js";
+import { redisH3Search } from "./algorithms/redisH3Search.js";
+import {
+  initializeSimulation,
+  startSimulation,
+  stopSimulation,
+  getSimulationStatus,
+} from "./services/driverSimulationService.js";
+import { seedDriversToRedis } from "./services/redisDriverService.js";
 import { compareResolutions } from "./services/resolutionExperiment.js";
 import { bruteForceSearch } from "./algorithms/bruteForce.js";
 import { benchmarkComparison } from "./services/benchmarkService.js";
@@ -12,6 +21,12 @@ import cors from "cors";
 import { loadDrivers } from "./services/driverService.js";
 import { addH3Indexes } from "./services/h3Service.js";
 
+import {
+  connectRedis,
+  getRedisClient,
+  closeRedis,
+} from "./services/redisClient.js";
+
 let cellMetadata = new Map();
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -20,6 +35,25 @@ app.use(cors());
 app.use(express.json());
 let spatialIndex = new Map();
 let drivers = [];
+
+app.get("/api/redis/health", async (req, res) => {
+  try {
+    const redis = getRedisClient();
+    const response = await redis.ping();
+
+    res.json({
+      success: true,
+      redis: "connected",
+      response,
+    });
+  } catch (error) {
+    res.status(503).json({
+      success: false,
+      redis: "disconnected",
+      message: error.message,
+    });
+  }
+});
 
 app.get("/api/health", (req, res) => {
   res.json({
@@ -61,7 +95,29 @@ app.get("/api/resolution-experiment", (req, res) => {
   ));
 });
 
+// Start driver simulation
+app.post("/api/simulation/start", (req, res) => {
+  try {
+    const result = startSimulation();
+    res.json(result);
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message,
+    });
+  }
+});
 
+// Stop driver simulation
+app.post("/api/simulation/stop", (req, res) => {
+  const result = stopSimulation();
+  res.json(result);
+});
+
+// Get simulation status
+app.get("/api/simulation/status", (req, res) => {
+  res.json(getSimulationStatus());
+});
 
 app.get("/api/search/brute-force", (req, res) => {
   const latitude = Number(req.query.lat);
@@ -127,12 +183,12 @@ app.get("/api/search/h3", (req, res) => {
   }
 
   const searchResult = h3Search(
-  spatialIndex,
-  cellMetadata,
-  { latitude, longitude },
-  k,
-  25
-);
+    spatialIndex,
+    cellMetadata,
+    { latitude, longitude },
+    k,
+    25
+  );
 
   res.json({
     algorithm: "H3",
@@ -178,6 +234,53 @@ app.get("/api/benchmark/brute-force", (req, res) => {
   res.json(result);
 });
 
+app.get("/api/search/h3-live", async (req, res) => {
+  try {
+    const latitude = Number(req.query.latitude);
+    const longitude = Number(req.query.longitude);
+    const k = Number(req.query.k);
+
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180 ||
+      !Number.isInteger(k) ||
+      k < 1 ||
+      k > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide valid latitude, longitude, and K (1-100).",
+      });
+    }
+
+    const result = await redisH3Search(
+      { latitude, longitude },
+      k,
+      25
+    );
+
+    res.json({
+      success: true,
+      searchType: "REDIS_H3_LIVE",
+      pickup: { latitude, longitude },
+      k,
+      maxRadiusKm: 25,
+      ...result,
+    });
+  } catch (error) {
+    console.error("Live H3 search failed:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Live H3 search failed.",
+      error: error.message,
+    });
+  }
+});
 
 app.get("/api/benchmark/compare", (req, res) => {
   const latitude = Number(req.query.lat);
@@ -206,31 +309,31 @@ app.get("/api/benchmark/compare", (req, res) => {
   };
 
   const benchmarkResults = benchmarkComparison(
-  drivers,
-  spatialIndex,
-  cellMetadata,
-  pickup,
-  k,
-  10
-);
+    drivers,
+    spatialIndex,
+    cellMetadata,
+    pickup,
+    k,
+    10
+  );
 
-const bruteResult = benchmarkResults.bruteForce;
-const h3Result = benchmarkResults.h3;
+  const bruteResult = benchmarkResults.bruteForce;
+  const h3Result = benchmarkResults.h3;
 
   const speedup =
     h3Result.medianExecutionTimeMs > 0
       ? bruteResult.medianExecutionTimeMs /
-        h3Result.medianExecutionTimeMs
+      h3Result.medianExecutionTimeMs
       : null;
 
   const calculationReduction =
     bruteResult.distanceCalculations > 0
       ? (
-          (1 -
-            h3Result.distanceCalculations /
-              bruteResult.distanceCalculations) *
-          100
-        )
+        (1 -
+          h3Result.distanceCalculations /
+          bruteResult.distanceCalculations) *
+        100
+      )
       : 0;
 
   res.json({
@@ -254,9 +357,17 @@ const h3Result = benchmarkResults.h3;
 
 async function startServer() {
   try {
+    await connectRedis();
     const rawDrivers = await loadDrivers();
 
     drivers = addH3Indexes(rawDrivers);
+
+    // Store all drivers and their H3 memberships in Redis.
+    const seedResult = await seedDriversToRedis(drivers);
+
+    console.log("Redis seed result:", seedResult);
+    initializeSimulation(drivers);
+
     spatialIndex = buildSpatialIndex(drivers);
     cellMetadata = buildCellMetadata(spatialIndex);
 

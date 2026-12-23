@@ -1,47 +1,57 @@
-
-import { useEffect, useState } from "react";
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://localhost:5000";
+import { useCallback, useEffect, useState } from "react";
+import { fetchDriversData } from "./config/api";
 
 function useDrivers() {
   const [drivers, setDrivers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
+  const reload = useCallback(async () => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const data = await fetchDriversData();
+
+      // The API returns { totalDrivers, drivers }.
+      setDrivers(data?.drivers || []);
+    } catch (err) {
+      console.error("Driver API error:", err);
+      setError(err.message || "Could not load driver data.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    async function fetchDrivers() {
+    let active = true;
+
+    async function load() {
       try {
-        setLoading(true);
-        setError(null);
-
-        const response = await fetch(
-          `${API_BASE_URL}/api/drivers`
-        );
-
-        if (!response.ok) {
-          throw new Error(
-            `Failed to load drivers: HTTP ${response.status}`
-          );
+        const data = await fetchDriversData();
+        if (active) {
+          setDrivers(data?.drivers || []);
+          setError(null);
         }
-
-        const data = await response.json();
-
-        // Your API returns { totalDrivers, drivers }.
-        setDrivers(data.drivers || []);
-
       } catch (err) {
         console.error("Driver API error:", err);
-        setError(err.message || "Could not load driver data.");
+        if (active) {
+          setError(err.message || "Could not load driver data.");
+        }
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     }
 
-    fetchDrivers();
+    load();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  return { drivers, loading, error };
+  return { drivers, loading, error, reload };
 }
 
 export default useDrivers;
